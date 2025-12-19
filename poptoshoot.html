@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pop to Shoot</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #d7bae1;
+        }
+
+        .game-container {
+            text-align: center;
+            position: relative;
+            height: 100vh;
+            /* Full viewport height for gameplay */
+            overflow: hidden;
+        }
+
+        h1 {
+            color: #007bff;
+        }
+
+        .bubble {
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            cursor: pointer;
+            animation: floatAnimation 3s infinite;
+        }
+
+        .score {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            background-color: #fff;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 20px;
+            font-weight: bold;
+            z-index: 10;
+        }
+
+        #totalTime {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            background-color: #fff;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 20px;
+            z-index: 10;
+        }
+
+        .stats-container {
+            margin-top: 20px;
+            background-color: #fff;
+            padding: 20px;
+            border-top: 2px solid #ccc;
+            box-shadow: 0px -4px 8px rgba(0, 0, 0, 0.2);
+            width: 100%;
+        }
+
+        canvas {
+            margin: 10px auto;
+            display: block;
+            max-width: 90%;
+        }
+
+        @keyframes floatAnimation {
+            0% {
+                transform: translateY(0);
+            }
+
+            50% {
+                transform: translateY(-20px);
+            }
+
+            100% {
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Gameplay Section -->
+    <div class="game-container">
+        <h1>Pop to Shoot</h1>
+        <div id="targetColor" style="font-size: 24px; font-weight: bold;"></div>
+        <div class="score">Score: <span id="scoreValue">0</span></div>
+        <div id="totalTime">Time: <span id="timeValue">0</span></div>
+    </div>
+
+    <!-- Stats Section -->
+    <div class="stats-container">
+        <h2>Performance Over Time</h2>
+        <canvas id="performanceLineChart"></canvas>
+        <h2>Bubble Colors Clicked</h2>
+        <canvas id="bubblePieChart"></canvas>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        // Bubble colors
+        const COLORS = ["red", "blue", "green", "yellow", "orange"];
+
+        // Line Chart for performance
+        const lineChartCtx = document.getElementById("performanceLineChart").getContext("2d");
+        const performanceChart = new Chart(lineChartCtx, {
+            type: "line",
+            data: {
+                labels: [], // Target numbers or time intervals
+                datasets: [
+                    {
+                        label: "Performance (Lower = Poorer)",
+                        data: [], // Performance values
+                        borderColor: "blue",
+                        fill: false,
+                        tension: 0.1,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: "Performance Score",
+                        },
+                    },
+                },
+            },
+        });
+
+        // Pie Chart for bubble colors
+        const pieChartCtx = document.getElementById("bubblePieChart").getContext("2d");
+        const pieChart = new Chart(pieChartCtx, {
+            type: "pie",
+            data: {
+                labels: COLORS, // Bubble colors
+                datasets: [
+                    {
+                        label: "Bubble Clicks",
+                        data: [0, 0, 0, 0, 0], // Bubble click counts
+                        backgroundColor: COLORS,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+            },
+        });
+
+        // Game variables
+        const targetColorElement = document.getElementById("targetColor");
+        const scoreElement = document.getElementById("scoreValue");
+        const timeElement = document.getElementById("timeValue");
+
+        let targetColor = COLORS[Math.floor(Math.random() * COLORS.length)];
+        targetColorElement.textContent = `Click on: ${targetColor}`;
+
+        let score = 0;
+        let startTime = 0; // When the current target was set
+        let totalTime = 0; // Track total game time
+        const penalty = 5; // Penalty for wrong clicks
+
+        // Timer to update time every second
+        function updateTime() {
+            totalTime++;
+            timeElement.textContent = totalTime + " seconds";
+        }
+
+        function createBubble() {
+            const bubble = document.createElement("div");
+            bubble.classList.add("bubble");
+            const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+            bubble.style.backgroundColor = color;
+            bubble.style.left = `${Math.random() * (window.innerWidth - 50)}px`;
+            bubble.style.top = `${Math.random() * (window.innerHeight - 50)}px`;
+
+            // Bubble click logic
+            bubble.addEventListener("click", () => {
+                if (color === targetColor) {
+                    // Correct click
+                    const fetchTime = (Date.now() - startTime) / 1000; // Fetch time in seconds
+                    updatePerformanceChart(fetchTime);
+
+                    // Update pie chart
+                    updatePieChart(color);
+
+                    // Update score
+                    score++;
+                    scoreElement.textContent = score;
+
+                    // Send performance data to backend
+                    sendPerformanceData(targetColor, fetchTime, true);
+
+                    // Set a new target color
+                    targetColor = COLORS[Math.floor(Math.random() * COLORS.length)];
+                    targetColorElement.textContent = `Click on: ${targetColor}`;
+                    startTime = Date.now(); // Reset start time
+                } else {
+                    // Wrong click
+                    applyWrongClickPenalty();
+                }
+                bubble.remove();
+            });
+
+            document.body.appendChild(bubble);
+
+            // Remove bubble after a few seconds
+            setTimeout(() => bubble.remove(), 3000);
+        }
+
+        function updatePerformanceChart(fetchTime) {
+            const targetNumber = performanceChart.data.labels.length + 1; // Increment target count
+            performanceChart.data.labels.push(`Target ${targetNumber}`);
+            performanceChart.data.datasets[0].data.push(fetchTime); // Add fetch time
+            performanceChart.update(); // Redraw the chart
+        }
+
+        function applyWrongClickPenalty() {
+            const targetNumber = performanceChart.data.labels.length + 1;
+            performanceChart.data.labels.push(`Target ${targetNumber} (Wrong)`);
+            performanceChart.data.datasets[0].data.push(
+                performanceChart.data.datasets[0].data.at(-1) + penalty
+            ); // Add penalty
+            performanceChart.update();
+
+            // Send wrong performance data to backend
+            sendPerformanceData(targetColor, penalty, false);
+        }
+
+        function updatePieChart(color) {
+            const colorIndex = COLORS.indexOf(color);
+            pieChart.data.datasets[0].data[colorIndex] += 1; // Increment the count for the clicked color
+            pieChart.update(); // Update the pie chart
+
+            // Send bubble clicks to backend
+            sendBubbleClickData();
+        }
+
+        function sendPerformanceData(color, fetchTime, isCorrect) {
+            fetch("/save_performance", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    player_name: "Player1",
+                    target_number: performanceChart.data.labels.length,
+                    fetch_time: fetchTime,
+                    bubble_color: color,
+                    is_correct: isCorrect,
+                }),
+            });
+        }
+
+        function sendBubbleClickData() {
+            const bubbleClicks = COLORS.reduce((acc, col, idx) => {
+                acc[col] = pieChart.data.datasets[0].data[idx];
+                return acc;
+            }, {});
+
+            fetch("/save_bubble_clicks", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    player_name: "Player1",
+                    bubble_clicks: bubbleClicks,
+                }),
+            });
+        }
+
+        // Game logic
+        setInterval(createBubble, 1000); // Create bubbles every second
+        setInterval(updateTime, 1000); // Update time every second
+        startTime = Date.now(); // Start the timer for the first target
+    </script>
+</body>
+
+</html>

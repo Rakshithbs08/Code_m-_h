@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Catch the Ball Game</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      margin: 0;
+      background: linear-gradient(135deg, #f79eff, #68cde3);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .game-container {
+      position: relative;
+      width: 80vw;
+      height: 60vh;
+      background: white;
+      border: 2px solid #000;
+      margin-top: 20px;
+      overflow: hidden;
+    }
+
+    .ball {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      position: absolute;
+      background: radial-gradient(circle, #df5c5ad6, #65ceda, #fbfffd);
+    }
+
+    .paddle {
+      position: absolute;
+      width: 100px;
+      height: 20px;
+      background-color: #020202;
+      bottom: 10px;
+      border-radius: 10px;
+    }
+
+    #survival-time {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background-color: rgba(0, 0, 0, 0.7);
+      color: white;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    .stats-container {
+      width: 80vw;
+      max-width: 600px;
+      height: 200px;
+      background-color: #f9f9f9;
+      border: 2px solid #ccc;
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 8px;
+    }
+
+    #game-over {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 36px;
+      font-weight: bold;
+      color: #cc3737;
+      display: none;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.2);
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Catch the Ball Game</h1>
+  <div class="game-container">
+    <div class="ball"></div>
+    <div class="paddle"></div>
+    <div id="survival-time">Time: 0s</div>
+    <div id="game-over">Game Over</div>
+  </div>
+
+  <div class="stats-container">
+    <canvas id="stats-chart"></canvas>
+  </div>
+
+  <script>
+    const ball = document.querySelector('.ball');
+    const paddle = document.querySelector('.paddle');
+    const survivalTimeDisplay = document.getElementById('survival-time');
+    const gameOverDisplay = document.getElementById('game-over');
+    const statsChartCanvas = document.getElementById('stats-chart').getContext('2d');
+    const gameContainer = document.querySelector('.game-container');
+
+    let totalCursorMovement = 0;
+    let isGameOver = false;
+    let survivalTime = 0;
+
+    // Ball movement variables
+    let ballX = Math.random() * (gameContainer.offsetWidth - 30);
+    let ballY = Math.random() * (gameContainer.offsetHeight - 100);
+    let ballSpeedX = 5;
+    let ballSpeedY = 4;
+
+    // Paddle movement variables
+    let paddleX = gameContainer.offsetWidth / 2 - 50;
+    let prevCursorX = null;
+
+    // Chart.js setup for movement stats
+    const statsData = {
+      labels: [], // Time points
+      datasets: [
+        {
+          label: 'Movement',
+          data: [],
+          borderColor: '#33b5e5',
+          borderWidth: 2,
+          fill: false,
+        },
+      ],
+    };
+
+    const statsChart = new Chart(statsChartCanvas, {
+      type: 'line',
+      data: statsData,
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            display: true,
+            position: 'top',
+          },
+        },
+        scales: {
+          x: {
+            title: {
+              display: true,
+              text: 'Time (s)',
+            },
+          },
+          y: {
+            title: {
+              display: true,
+              text: 'Movement',
+            },
+            beginAtZero: true,
+          },
+        },
+      },
+    });
+
+    // Game loop
+    function gameLoop() {
+      if (isGameOver) return;
+
+      // Update ball position
+      ballX += ballSpeedX;
+      ballY += ballSpeedY;
+
+      // Ball collision with walls
+      if (ballX <= 0 || ballX >= gameContainer.offsetWidth - 30) ballSpeedX *= -1;
+      if (ballY <= 0) ballSpeedY *= -1;
+
+      // Ball collision with paddle
+      if (
+        ballY + 30 >= gameContainer.offsetHeight - 30 &&
+        ballX + 30 >= paddleX &&
+        ballX <= paddleX + paddle.offsetWidth
+      ) {
+        ballSpeedY *= -1; // Bounce the ball upwards
+      }
+
+      // Ball falls to the bottom
+      if (ballY > gameContainer.offsetHeight) {
+        endGame();
+        return;
+      }
+
+      // Update ball position
+      ball.style.left = `${ballX}px`;
+      ball.style.top = `${ballY}px`;
+
+      // Schedule next frame
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Update survival time and stats
+    setInterval(() => {
+      if (!isGameOver) {
+        survivalTime++;
+        survivalTimeDisplay.textContent = `Time: ${survivalTime}s`;
+
+        // Increase speed every 5 seconds
+        if (survivalTime % 5 === 0) {
+          if (Math.abs(ballSpeedX) < 15) ballSpeedX *= 1.1;
+          if (Math.abs(ballSpeedY) < 15) ballSpeedY *= 1.1;
+        }
+      }
+    }, 1000);
+
+    // Paddle movement handler
+    function movePaddle(event) {
+      const cursorX = event.clientX;
+
+      if (prevCursorX !== null) {
+        totalCursorMovement += Math.abs(cursorX - prevCursorX);
+      }
+
+      prevCursorX = cursorX;
+      paddleX = Math.min(
+        Math.max(cursorX - paddle.offsetWidth / 2, 0),
+        gameContainer.offsetWidth - paddle.offsetWidth
+      );
+
+      paddle.style.left = `${paddleX}px`;
+
+      // Update stats
+      updateStats();
+    }
+
+    // Update stats in the line graph
+    function updateStats() {
+      if (!statsData.labels.includes(survivalTime)) {
+        statsData.labels.push(survivalTime);
+        statsData.datasets[0].data.push(totalCursorMovement);
+        statsChart.update();
+      }
+    }
+
+    // End the game
+    function endGame() {
+      isGameOver = true;
+      gameOverDisplay.style.display = 'block';
+    }
+
+    // Initialize game
+    ball.style.left = `${ballX}px`;
+    ball.style.top = `${ballY}px`;
+    paddle.style.left = `${paddleX}px`;
+
+    // Start game loop
+    gameLoop();
+
+    // Add event listener for paddle movement
+    document.addEventListener('mousemove', movePaddle);
+  </script>
+</body>
+
+</html>

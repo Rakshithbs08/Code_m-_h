@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Match Mania</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: lavender;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+
+        #header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background-color: #f0f0f0;
+            box-shadow: 0px 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        #hint,
+        #time,
+        #score {
+            padding: 10px 20px;
+            border-radius: 5px;
+            font-size: 22px;
+            font-weight: bold;
+            color: white;
+            text-align: center;
+        }
+
+        #hint {
+            background-color: #4c78a8;
+        }
+
+        #time {
+            background-color: #af4407;
+        }
+
+        #score {
+            background-color: #4cc391;
+        }
+
+        #gameBoard {
+            display: grid;
+            grid-template-columns: repeat(5, 80px);
+            gap: 10px;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .square {
+            width: 80px;
+            height: 80px;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            background-color: transparent;
+        }
+
+        .charts-container {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            position: fixed;
+            bottom: 20px;
+            left: 0;
+            padding: 10px;
+            opacity: 1;
+            visibility: visible;
+            z-index: 10;
+        }
+
+        canvas {
+            flex: 1 1 calc(45% - 20px);
+            margin: 10px;
+            max-width: 300px;
+            max-height: 200px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="header">
+        <div id="hint">Click on: <span id="hintColor">Purple</span></div>
+        <div id="time">Time Left: <span id="timeLeft">120</span>s</div>
+        <div id="score">Score: <span id="scoreValue">0</span></div>
+    </div>
+
+    <div id="gameBoard"></div>
+
+    <div class="charts-container">
+        <div>
+            <h4 style="font-size: 24px;">Correct vs Incorrect Clicks</h4>
+            <canvas id="radarChart"></canvas>
+        </div>
+        <div>
+            <h4 style="font-size: 24px;">Click Distribution (Donut Chart)</h4>
+            <canvas id="pieChart"></canvas>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        const colors = [
+            "Purple", "Yellow", "Pink", "Orange", "LightPink", "Red", "Lime", "Violet", "LightBlue", "LightGreen"
+        ];
+
+        const colorMap = {
+            "Purple": "#800080", "Yellow": "#FFFF00", "Pink": "#FFC0CB", "Orange": "#FFA500", "LightPink": "#FFB6C1",
+            "Red": "#FF0000", "Lime": "#00FF00", "Violet": "#EE82EE", "LightBlue": "#ADD8E6", "LightGreen": "#90EE90"
+        };
+
+        let score = 0, timeLeft = 120, clicks = 0;
+        const clickData = {};
+        const timingData = {};
+
+        // Initialize click and timing data
+        colors.forEach(color => {
+            clickData[color] = 0;
+            timingData[color] = [];
+        });
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function createGameBoard() {
+            const gameBoard = document.getElementById("gameBoard");
+            gameBoard.innerHTML = "";
+            shuffle(colors);
+
+            let gridSize = 5; // Always 5x5 grid
+
+            gameBoard.style.gridTemplateColumns = `repeat(${gridSize}, 80px)`;
+
+            for (let i = 0; i < gridSize * gridSize; i++) {
+                const square = document.createElement("div");
+                square.classList.add("square");
+                square.style.backgroundColor = colorMap[colors[i]]; // Use random color for each square
+                square.setAttribute("data-color", colors[i]);
+                square.textContent = colors[i];
+                square.addEventListener("click", handleSquareClick);
+                gameBoard.appendChild(square);
+            }
+        }
+
+        function handleSquareClick(event) {
+            const clickedColor = event.target.getAttribute("data-color");
+            const hintColor = document.getElementById("hintColor").textContent;
+            const timeTaken = Math.random() * 2; // Simulating time taken for simplicity
+
+            clicks++;
+            if (clickedColor === hintColor) {
+                score++;
+                clickData[clickedColor]++;
+                timingData[clickedColor].push(timeTaken);
+            } else {
+                score = Math.max(0, score - 1);
+            }
+
+            document.getElementById("scoreValue").textContent = score;
+            updateCharts();
+            createGameBoard();
+            updateHint();
+        }
+
+        function updateHint() {
+            document.getElementById("hintColor").textContent = colors[Math.floor(Math.random() * colors.length)];
+        }
+
+        function startTimer() {
+            const timer = document.getElementById("timeLeft");
+            if (timeLeft > 0) {
+                timer.textContent = --timeLeft;
+                setTimeout(startTimer, 1000);
+            } else {
+                alert(`Game Over! Your score: ${score}`);
+                location.reload();
+            }
+        }
+
+        function updateCharts() {
+            const avgTimes = Object.keys(timingData).map(color => {
+                const times = timingData[color];
+                return times.length ? (times.reduce((a, b) => a + b) / times.length).toFixed(2) : 0;
+            });
+
+            pieChart.data.datasets[0].data = Object.values(clickData);
+            pieChart.update();
+
+            radarChart.data.datasets[0].data = Object.values(clickData);
+            radarChart.data.datasets[1].data = avgTimes;
+            radarChart.update();
+        }
+
+        const radarChart = new Chart(document.getElementById("radarChart"), {
+            type: "radar",
+            data: {
+                labels: colors,
+                datasets: [{
+                    label: "Click Distribution",
+                    data: new Array(colors.length).fill(0),
+                    backgroundColor: 'rgba(0, 128, 0, 0.2)', // Green
+                    borderColor: 'green',
+                    borderWidth: 2
+                },
+                {
+                    label: "Average Time Per Color (s)",
+                    data: new Array(colors.length).fill(0),
+                    backgroundColor: 'rgba(255, 0, 0, 0.2)', // Red
+                    borderColor: 'red',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    r: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+
+        const pieChart = new Chart(document.getElementById("pieChart"), {
+            type: "pie",
+            data: {
+                labels: colors,
+                datasets: [{
+                    data: new Array(colors.length).fill(0),
+                    backgroundColor: Object.values(colorMap)
+                }]
+            },
+            options: {
+                responsive: true
+            }
+        });
+
+        window.onload = function () {
+            createGameBoard();
+            updateHint();
+            startTimer();
+        };
+    </script>
+</body>
+
+</html>

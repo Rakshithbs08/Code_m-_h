@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Catch the Ball Game</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      height: 100vh;
+      background: linear-gradient(135deg, #e190d0d6, #65ceda, #fbfffd);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      font-family: Arial, sans-serif;
+    }
+
+    #game-container {
+      position: relative;
+      width: 800px;
+      height: 600px;
+      border: 2px solid #000;
+      overflow: hidden;
+      background: linear-gradient(135deg, #e190d0d6, #65ceda, #fbfffd);
+    }
+
+    .ball {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      position: absolute;
+      background: radial-gradient(circle, #00a6ff, #ff7f50, #df6886);
+    }
+
+    .paddle {
+      position: absolute;
+      width: 100px;
+      height: 20px;
+      background-color: #020202;
+      bottom: 20px;
+      border-radius: 10px;
+    }
+
+    #instruction {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 24px;
+      color: white;
+      font-weight: bold;
+      padding: 12px 20px;
+      border-radius: 25px;
+      background: rgba(0, 0, 0, 0.7);
+    }
+
+    #stats-container {
+      width: 400px;
+      height: 200px;
+      margin-top: 20px;
+    }
+
+    #game-over {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 36px;
+      font-weight: bold;
+      color: red;
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="game-container">
+    <div class="ball"></div>
+    <div class="ball"></div>
+    <div class="ball"></div>
+    <div class="paddle"></div>
+    <div id="instruction">Catch</div>
+    <div id="game-over">Game Over</div>
+  </div>
+
+  <div id="stats-container">
+    <canvas id="stats-chart"></canvas>
+  </div>
+
+  <script>
+    const balls = document.querySelectorAll('.ball');
+    const paddle = document.querySelector('.paddle');
+    const instructionDisplay = document.getElementById('instruction');
+    const gameOverDisplay = document.getElementById('game-over');
+    const gameContainer = document.getElementById('game-container');
+    const statsChartCanvas = document.getElementById('stats-chart').getContext('2d');
+
+    let correctReactions = 0;
+    let incorrectReactions = 0;
+    let isGameOver = false;
+
+    const instructions = ['Catch', 'Don\'t Catch'];
+    const ballSpeeds = Array.from({ length: balls.length }, () => ({
+      x: Math.random() * 4 + 2,
+      y: Math.random() * 4 + 2,
+    }));
+
+    // Initialize Chart.js Donut Chart
+    const statsChart = new Chart(statsChartCanvas, {
+      type: 'doughnut',
+      data: {
+        labels: ['Correct Reactions', 'Incorrect Reactions'],
+        datasets: [
+          {
+            data: [0, 0],
+            backgroundColor: ['#00c851', '#ff4444'],
+            borderWidth: 1,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            display: true,
+            position: 'bottom',
+          },
+        },
+      },
+    });
+
+    function updateStatsChart() {
+      statsChart.data.datasets[0].data = [correctReactions, incorrectReactions];
+      statsChart.update();
+    }
+
+    function setRandomPosition(ball) {
+      const x = Math.random() * (gameContainer.offsetWidth - ball.offsetWidth);
+      const y = Math.random() * (gameContainer.offsetHeight / 2);
+      ball.style.left = `${x}px`;
+      ball.style.top = `${y}px`;
+    }
+
+    function updateBallPositions() {
+      balls.forEach((ball, index) => {
+        let ballX = parseFloat(ball.style.left) || 0;
+        let ballY = parseFloat(ball.style.top) || 0;
+
+        ballX += ballSpeeds[index].x;
+        ballY += ballSpeeds[index].y;
+
+        if (ballX <= 0 || ballX >= gameContainer.offsetWidth - ball.offsetWidth) {
+          ballSpeeds[index].x *= -1;
+        }
+        if (ballY <= 0 || ballY >= gameContainer.offsetHeight - ball.offsetHeight) {
+          ballSpeeds[index].y *= -1;
+        }
+
+        ball.style.left = `${ballX}px`;
+        ball.style.top = `${ballY}px`;
+
+        const paddleX = parseFloat(paddle.style.left) || 0;
+        const paddleY = paddle.offsetTop;
+        if (
+          ballY + ball.offsetHeight >= paddleY &&
+          ballX + ball.offsetWidth >= paddleX &&
+          ballX <= paddleX + paddle.offsetWidth
+        ) {
+          const currentInstruction = instructionDisplay.textContent;
+          if (currentInstruction === 'Catch') {
+            correctReactions++;
+          } else {
+            incorrectReactions++;
+          }
+          updateStatsChart();
+          setRandomPosition(ball);
+        }
+      });
+
+      if (!isGameOver) requestAnimationFrame(updateBallPositions);
+    }
+
+    function updateInstructions() {
+      const randomInstruction = instructions[Math.floor(Math.random() * instructions.length)];
+      instructionDisplay.textContent = randomInstruction;
+      instructionDisplay.style.backgroundColor = randomInstruction === 'Catch' ? 'green' : 'red';
+    }
+
+    function movePaddle(event) {
+      const paddleX = event.clientX - paddle.offsetWidth / 2;
+      paddle.style.left = `${Math.max(0, Math.min(gameContainer.offsetWidth - paddle.offsetWidth, paddleX))}px`;
+    }
+
+    balls.forEach(setRandomPosition);
+    setInterval(updateInstructions, 3000);
+    document.addEventListener('mousemove', movePaddle);
+    updateBallPositions();
+  </script>
+</body>
+
+</html>

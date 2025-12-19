@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Color Switcher Game</title>
+  <style>
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background-color: lavenderblush;
+      flex-direction: column;
+    }
+
+    #game-container {
+      text-align: center;
+      margin-bottom: 50px;
+    }
+
+    #target-color {
+      width: 200px;
+      height: 200px;
+      margin: 20px auto;
+      border: 2px solid black;
+    }
+
+    .color-btn {
+      padding: 10px 20px;
+      font-size: 16px;
+      margin: 5px;
+      cursor: pointer;
+      color: black;
+      background-color: lavender;
+    }
+
+    #message {
+      font-size: 18px;
+      margin-top: 10px;
+      padding: 10px 50px;
+      background-color: rgb(254, 254, 254);
+    }
+
+    #start-btn {
+      padding: 10px 20px;
+      font-size: 16px;
+      margin: 5px;
+      color: black;
+      background-color: lavender;
+    }
+
+    #score {
+      font-size: 20px;
+      margin-top: 10px;
+    }
+
+    #time-left {
+      font-size: 20px;
+    }
+
+    #stats {
+      margin-top: 50px;
+      width: 100%;
+      padding: 20px;
+      background-color: #f9f9f9;
+      display: flex;
+      justify-content: space-around;
+    }
+
+    canvas {
+      width: 300px;
+      height: 200px;
+    }
+
+    .stats-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="game-container">
+    <h1>Color Switcher Game</h1>
+    <div id="target-color"></div>
+    <div id="color-btn-container">
+      <button class="color-btn">Red</button>
+      <button class="color-btn">Blue</button>
+      <button class="color-btn">Green</button>
+      <button class="color-btn">Yellow</button>
+      <button class="color-btn">Purple</button>
+      <button class="color-btn">Orange</button>
+    </div>
+    <div id="message"></div>
+    <div id="score">Score: 0</div>
+    <div id="time-left">Time left: 60 seconds</div>
+    <button id="start-btn">Start Game</button>
+  </div>
+
+  <!-- Stats Section: Radar Chart (Spider Web) and Pie Chart -->
+  <div id="stats">
+    <div class="stats-container">
+      <h4>Color Clicks (Correct vs Incorrect)</h4>
+      <canvas id="radarChart"></canvas>
+    </div>
+    <div class="stats-container">
+      <h4>Color Click Proportions</h4>
+      <canvas id="pieChart"></canvas>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    const targetColor = document.getElementById("target-color");
+    const colorButtons = document.querySelectorAll(".color-btn");
+    const colors = ["red", "blue", "green", "yellow", "purple", "orange"];
+    const scoreElement = document.getElementById("score");
+    const timeLeftElement = document.getElementById("time-left");
+    let targetColorValue;
+    let score = 0;
+    let timeLeft = 60;
+    let gameStarted = false;
+    let correctClickData = { red: 0, blue: 0, green: 0, yellow: 0, purple: 0, orange: 0 };
+    let incorrectClickData = { red: 0, blue: 0, green: 0, yellow: 0, purple: 0, orange: 0 };
+    let totalClicks = 0;
+
+    // Chart.js setup
+    const radarChartCtx = document.getElementById("radarChart").getContext("2d");
+    const pieChartCtx = document.getElementById("pieChart").getContext("2d");
+
+    const radarChart = new Chart(radarChartCtx, {
+      type: 'radar',
+      data: {
+        labels: colors,
+        datasets: [{
+          label: 'Correct Clicks',
+          data: [0, 0, 0, 0, 0, 0],
+          backgroundColor: 'rgba(0, 128, 0, 0.2)', // Green for correct clicks
+          borderColor: 'green',
+          borderWidth: 2
+        },
+        {
+          label: 'Incorrect Clicks',
+          data: [0, 0, 0, 0, 0, 0],
+          backgroundColor: 'rgba(255, 0, 0, 0.2)', // Red for incorrect clicks
+          borderColor: 'red',
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          r: {
+            beginAtZero: true
+          }
+        }
+      }
+    });
+
+    const pieChart = new Chart(pieChartCtx, {
+      type: 'pie',
+      data: {
+        labels: colors,
+        datasets: [{
+          label: 'Color Clicks',
+          data: [0, 0, 0, 0, 0, 0],
+          backgroundColor: colors
+        }]
+      },
+      options: {
+        responsive: true
+      }
+    });
+
+    // Start the game
+    function startGame() {
+      if (!gameStarted) {
+        gameStarted = true;
+        score = 0;
+        timeLeft = 60;
+        scoreElement.textContent = `Score: ${score}`;
+        timeLeftElement.textContent = `Time left: ${timeLeft} seconds`;
+
+        const intervalId = setInterval(() => {
+          timeLeft--;
+          timeLeftElement.textContent = `Time left: ${timeLeft} seconds`;
+
+          if (timeLeft <= 0) {
+            clearInterval(intervalId);
+            gameStarted = false;
+            showMessage("Game Over! Time's up.", "error");
+            showStats();
+          }
+        }, 1000);
+
+        setRandomTargetColor();
+        colorButtons.forEach(button => button.addEventListener("click", onColorButtonClick));
+      }
+    }
+
+    // Set random target color
+    function setRandomTargetColor() {
+      targetColorValue = colors[Math.floor(Math.random() * colors.length)];
+      targetColor.style.backgroundColor = targetColorValue;
+    }
+
+    // Event handler when a color button is clicked
+    function onColorButtonClick(e) {
+      if (!gameStarted) return;
+
+      const selectedColor = e.target.textContent.toLowerCase();
+      if (selectedColor === targetColorValue) {
+        score++;
+        correctClickData[selectedColor]++;
+        scoreElement.textContent = `Score: ${score}`;
+        showMessage("Congratulations! You matched the target color.", "success");
+        setRandomTargetColor();
+      } else {
+        incorrectClickData[selectedColor]++;
+        showMessage("Try again! The target color is different.", "error");
+      }
+
+      totalClicks++;
+      updateRadarChart();
+      updatePieChart();
+    }
+
+    // Update the radar chart for correct and incorrect clicks
+    function updateRadarChart() {
+      radarChart.data.datasets[0].data = Object.values(correctClickData);
+      radarChart.data.datasets[1].data = Object.values(incorrectClickData);
+      radarChart.update();
+    }
+
+    // Update the pie chart for color click proportions
+    function updatePieChart() {
+      const clickCounts = colors.map(color => correctClickData[color] + incorrectClickData[color]);
+      pieChart.data.datasets[0].data = clickCounts;
+      pieChart.update();
+    }
+
+    // Display message to user
+    function showMessage(message, messageType) {
+      const messageDiv = document.getElementById("message");
+      messageDiv.textContent = message;
+      messageDiv.style.color = messageType === "success" ? "green" : "red";
+    }
+
+    // Show the game stats (Radar Chart and Pie Chart)
+    function showStats() {
+      document.getElementById("stats").style.display = "flex";
+    }
+
+    // Start Game button click event
+    document.getElementById("start-btn").addEventListener("click", startGame);
+  </script>
+</body>
+
+</html>
